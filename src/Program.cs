@@ -8,9 +8,9 @@ using System.Text;
 using System.Threading;
 using Microsoft.Win32;
 
-[assembly: AssemblyTitle("sipaHideLauncher")]
+[assembly: AssemblyTitle("SipaNoLauncher")]
 [assembly: AssemblyDescription("Start Silver Palace without showing the official launcher")]
-[assembly: AssemblyProduct("sipaHideLauncher")]
+[assembly: AssemblyProduct("SipaNoLauncher")]
 [assembly: AssemblyCopyright("MIT License")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]

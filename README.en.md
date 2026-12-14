@@ -1,4 +1,4 @@
-# sipaHideLauncher
+# SipaNoLauncher
 
 Start *Silver Palace* (CN PC client) **without showing its launcher** on Windows.
 
@@ -33,7 +33,7 @@ window messages, and closes it once the game window is up. All you see: one UAC 
 ## Usage
 
 ```
-"path\to\sipaHideLauncher.exe" --game "path\to\SilverPalaceLauncherCN.exe"
+"path\to\SipaNoLauncher.exe" --game "path\to\SilverPalaceLauncherCN.exe"
 ```
 
 Put that in a shortcut, double-click, accept the UAC prompt, wait for the game window.
@@ -42,7 +42,7 @@ Without `--game` the launcher path is auto-detected.
 ## Build
 
 ```powershell
-.\build.ps1          # -> dist\sipaHideLauncher.exe
+.\build.ps1          # -> dist\SipaNoLauncher.exe
 ```
 
 Only the `csc.exe` that ships with the .NET Framework is needed.
