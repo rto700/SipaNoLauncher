@@ -32,12 +32,16 @@ window messages, and closes it once the game window is up. All you see: one UAC 
 
 ## Usage
 
+Download `SipaNoLauncher.exe` from Releases (or run `dist\SipaNoLauncher.exe` after building), then double-click it.
+No arguments are required: the official launcher is auto-detected from the registry.
+
+If the launcher lives in a non-standard location, pass `--game` (placeholder in angle brackets, use the real full path):
+
 ```
-"path\to\SipaNoLauncher.exe" --game "path\to\SilverPalaceLauncherCN.exe"
+SipaNoLauncher.exe --game "<full path to SilverPalaceLauncherCN.exe>"
 ```
 
-Put that in a shortcut, double-click, accept the UAC prompt, wait for the game window.
-Without `--game` the launcher path is auto-detected.
+Accept the UAC prompt and wait for the game window.
 
 ## Build
 
