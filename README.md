@@ -1,4 +1,4 @@
-# SipaNoLauncher
+# SipaHideLauncher
 
 让《白银之城》（Silver Palace，国服 PC 端）**不显示启动器**直接进游戏的 Windows 小工具。
 
@@ -30,12 +30,12 @@
 
 ## 使用
 
-1. 从 Releases 页面下载 `SipaNoLauncher.exe`；自行编译的话产物在 `dist\SipaNoLauncher.exe`。
-2. 直接双击 `SipaNoLauncher.exe` 即可，**不需要任何参数**（默认自动从注册表探测启动器位置）。
+1. 从 Releases 页面下载 `SipaHideLauncher.exe`；自行编译的话产物在 `dist\SipaHideLauncher.exe`。
+2. 直接双击 `SipaHideLauncher.exe` 即可，**不需要任何参数**（默认自动从注册表探测启动器位置）。
 3. 如果启动器装在非标准位置、自动探测不到，可在快捷方式目标里追加 `--game` 指定：
 
    ```
-   SipaNoLauncher.exe --game "<启动器完整路径>"
+   SipaHideLauncher.exe --game "<启动器完整路径>"
    ```
 
    `<启动器完整路径>` 是占位符，按实际安装位置填写（包含 `SilverPalaceLauncherCN.exe`）。
@@ -50,7 +50,7 @@
 
 ```powershell
 .\build.ps1
-# 产物：dist\SipaNoLauncher.exe
+# 产物：dist\SipaHideLauncher.exe
 ```
 
 ## 参数

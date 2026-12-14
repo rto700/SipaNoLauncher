@@ -30,7 +30,7 @@
 
 ### 启动器更新后失效了怎么办？
 
-1. 打开 `SipaNoLauncher.log` 看最后几行：如果一直在 `click #N ... model=anchor/relative` 循环，
+1. 打开 `SipaHideLauncher.log` 看最后几行：如果一直在 `click #N ... model=anchor/relative` 循环，
    说明按钮位置变了。
 2. 用 `scripts/sp-worker.ps1 -CalibrateVisible` 重新截一张启动器截图，量出「开始游戏」按钮中心像素坐标。
 3. 按 README 里的公式换算，改 `src/Program.cs` 顶部的 `RelX / RelY / AnchorRight / AnchorBottom`，重新编译。
@@ -46,7 +46,7 @@ exe 未签名，行为又是“给高权限窗口发消息 + 杀进程”，容�
 ### 游戏退出后进程残留（占用 2.4 GB 内存）？
 
 这是游戏客户端自己的缺陷（窗口关了但进程不退）。本工具内置看门狗：窗口消失后累计 CPU 时间连续
-5 秒不增长就判定卡死，自动杀掉。如果还是看到残留，把 `SipaNoLauncher.log` 贴出来。
+5 秒不增长就判定卡死，自动杀掉。如果还是看到残留，把 `SipaHideLauncher.log` 贴出来。
 
 ### 能在游戏已经运行时再点一次吗？
 

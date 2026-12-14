@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    Builds SipaNoLauncher.exe with the .NET Framework csc that ships with Windows.
+    Builds SipaHideLauncher.exe with the .NET Framework csc that ships with Windows.
 
 .EXAMPLE
     .\build.ps1
@@ -26,7 +26,7 @@ if (-not $csc) {
 }
 
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
-$exe = Join-Path $OutputDir 'SipaNoLauncher.exe'
+$exe = Join-Path $OutputDir 'SipaHideLauncher.exe'
 
 & $csc /nologo /target:winexe /platform:x64 /optimize+ `
     "/out:$exe" `
