@@ -40,6 +40,16 @@
 3. 游戏窗口出现后正常登录；关闭游戏后看门狗会清理残留进程。
 4. 日志写入 exe 同目录的 `SipaNoLauncher.log`。
 
+### 读不到设备 ID？
+
+设备 ID 由官方启动器写入，本工具按以下顺序读取：
+
+1. 当前账号的 `%APPDATA%\SilverPalaceLauncherCN\data\unique_device_id.conf.dat`（解析 `state` JSON，取 `fp` 前 36 位）；
+2. 其他本机 Windows 账号的同一配置文件（取最后修改时间最新的一份）；
+3. 官方启动器同时写入的全局注册表 `HKLM\SOFTWARE\Happyelements\SilverPalaceLauncherCN` 中的 `DeviceUDID`。
+
+如果仍读不到：关闭本工具，用**官方启动器**（`SilverPalaceLauncherCN.exe`，不是 SipaNoLauncher）启动游戏到登录界面至少一次，再运行本工具。若 UAC 弹窗使用的是另一个管理员账号，建议改用运行官方启动器的同一个 Windows 账号运行本工具。`SipaNoLauncher.log` 会记录尝试过的路径和失败原因。
+
 ### 可选参数
 
 不填写时使用自动定位；填写后优先使用手动值。
@@ -72,7 +82,7 @@ SipaNoLauncher.exe --launcher-dir "<启动器版本目录>" --game "<Silver Pala
 
 每次启动都会重新读取或生成，**不提供手动覆盖**：
 
-- **DeviceUDID**：读取 `%APPDATA%\SilverPalaceLauncherCN\data\unique_device_id.conf.dat`，解析 state JSON，取 `fp` 前 36 位。
+- **DeviceUDID**：优先读当前账号的 `%APPDATA%\SilverPalaceLauncherCN\data\unique_device_id.conf.dat`（解析 state JSON，取 `fp` 前 36 位）；读不到时尝试其他本机 Windows 账号的同一配置文件，再回退到注册表 `HKLM\SOFTWARE\Happyelements\SilverPalaceLauncherCN\DeviceUDID`。
 - **MAC**：优先选择活动物理网卡（匹配配置里的 `link`、有 IPv4 网关者优先），否则回退到配置里的 `link`。
 - **AES key/iv**：启动时扫描当前安装的 `SilverPalaceLauncherCN.exe`，寻找相邻的 32 字符 base64 key 和 24 字符 base64 iv（解码后为 24/16 字节且是 ASCII），并用文件里的原始 ASCII key/iv 做交叉校验；找不到再尝试 `launchbase_dynamic.dll`；都失败才使用内置回退值。
 - **`-Key`、共享内存名、管道名**：每次随机/加密生成。
@@ -110,7 +120,7 @@ SipaNoLauncher.exe --launcher-dir "<启动器版本目录>" --game "<Silver Pala
 - AES key/iv 的提取依赖启动器把 key/iv 以“相邻 base64 字符串”的形式存放；若未来改为混淆/加密，可能需要适配，内置兜底也会过期。
 - 目前只扫描启动器 exe 和 `launchbase_dynamic.dll`，不扫描约 222 MB 的游戏本体。
 - 没有保留“官方启动器隐藏启动”的线上回退逻辑；本工具只走直接启动。
-- 若 `unique_device_id.conf.dat` 不存在，需要先用官方启动器正常启动一次生成设备 ID。
+- 若配置文件和注册表都读不到，需要先用官方启动器正常启动游戏到登录界面一次；这通常意味着当前 Windows 账号没有运行过官方启动器（或 UAC 使用了另一个管理员账号）。
 - 绕过官方启动器是否违反游戏用户协议、是否触发反作弊或带来账号风险，本项目不作保证；请自行判断并承担风险。
 - 仅测试了国服 `1.2.8.2416` 和当前机器。
 

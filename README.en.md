@@ -40,6 +40,16 @@ Download `SipaNoLauncher.exe` from Releases, or build it to `dist\SipaNoLauncher
 3. Log in normally in the game window. When you close the game, the watchdog cleans up any lingering process.
 4. The log is written to `SipaNoLauncher.log` next to the exe.
 
+### Device ID not found?
+
+The device ID is written by the official launcher. SipaNoLauncher tries the following sources in order:
+
+1. The current account's `%APPDATA%\SilverPalaceLauncherCN\data\unique_device_id.conf.dat` (parse the `state` JSON and take the first 36 characters of `fp`);
+2. The same config file under other local Windows accounts (the most recently modified valid one);
+3. `DeviceUDID` in the global registry key `HKLM\SOFTWARE\Happyelements\SilverPalaceLauncherCN`, which the official launcher also writes.
+
+If it still cannot find a device ID: close the tool, use the **official launcher** (`SilverPalaceLauncherCN.exe`, not SipaNoLauncher) to launch the game to the login screen at least once, then run the tool again. If the UAC prompt used a different administrator account, run the tool under the same Windows account that launched the official launcher. `SipaNoLauncher.log` records the paths tried and the reason for each failure.
+
 ### Optional arguments
 
 If omitted, paths are auto-detected. If supplied, manual values take precedence.
@@ -72,7 +82,7 @@ To pass arguments through a shortcut, edit its Properties → Target and append 
 
 Every launch reads or generates these again; they are **not manually overridable**:
 
-- **DeviceUDID**: read from `%APPDATA%\SilverPalaceLauncherCN\data\unique_device_id.conf.dat`, parse the base64 state JSON, and take the first 36 characters of `fp`.
+- **DeviceUDID**: prefer the current account's `%APPDATA%\SilverPalaceLauncherCN\data\unique_device_id.conf.dat` (parse the base64 state JSON and take the first 36 characters of `fp`); if unavailable, try the same config file under other local Windows accounts, then fall back to `DeviceUDID` in `HKLM\SOFTWARE\Happyelements\SilverPalaceLauncherCN`.
 - **MAC**: prefer an active physical NIC (prefer the one matching `link` and having an IPv4 gateway); otherwise fall back to `link` in the config.
 - **AES key/iv**: scan the installed `SilverPalaceLauncherCN.exe` for adjacent 32-character base64 key and 24-character base64 iv strings (decode to 24/16 bytes and printable ASCII), cross-check the raw ASCII key/iv in the same file; if not found, scan `launchbase_dynamic.dll`; if both fail, fall back to built-in values.
 - **`-Key`, shared-memory name, pipe name**: generated/encrypted on every launch.
@@ -110,7 +120,7 @@ On the current machine with CN `1.2.8.2416`:
 - AES key/iv extraction relies on the launcher storing them as adjacent base64 strings. If this changes to obfuscation/encryption, the extractor may need updating, and the built-in fallback may become stale.
 - Currently scans only the launcher exe and `launchbase_dynamic.dll`, not the ~222 MB game executable.
 - No hidden-start fallback via the official launcher; this tool only supports the direct-launch path.
-- If `unique_device_id.conf.dat` does not exist, run the official launcher once to generate it.
+- If neither the config file nor the registry value exists, launch the game through the official launcher to the login screen once. This usually means the current Windows account has never run the official launcher (or UAC used a different administrator account).
 - Bypassing the official launcher may violate the game's terms and may create anti-cheat/account risk; no guarantee is made. Use at your own risk.
 - Only tested on CN `1.2.8.2416` and the current machine.
 

@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Start Silver Palace without the official launcher")]
 [assembly: AssemblyProduct("SipaNoLauncher")]
 [assembly: AssemblyCopyright("MIT License")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
 
 namespace SipaNoLauncher
 {
@@ -398,7 +398,14 @@ namespace SipaNoLauncher
             string udid, persistedMac;
             if (!TryReadDeviceIdentity(out udid, out persistedMac))
             {
-                Alert("读不到设备 ID。请先用官方启动器正常启动过一次游戏，再运行本工具。");
+                Alert("未读取到设备 ID。\n\n" +
+                    "请先用官方启动器启动游戏到登录界面（不是用 SipaNoLauncher），再重试。\n" +
+                    "如果 UAC 使用了另一个管理员账号，请改用运行官方启动器的同一 Windows 账号运行本工具。\n\n" +
+                    "已尝试读取：\n" +
+                    "1. %APPDATA%\\SilverPalaceLauncherCN\\data\\unique_device_id.conf.dat\n" +
+                    "2. 其他本机 Windows 账号的 unique_device_id.conf.dat\n" +
+                    "3. 注册表 HKLM\\SOFTWARE\\Happyelements\\SilverPalaceLauncherCN\\DeviceUDID\n\n" +
+                    "详情见日志：" + logPath);
                 return 8;
             }
             string mac = GetTicketMac(persistedMac);
@@ -774,23 +781,85 @@ namespace SipaNoLauncher
         {
             udid = "";
             persistedMac = "";
+
+            // 1. Current Windows user's launcher config.
+            string currentConfig = GetDeviceConfigPath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            string unusedReason;
+            if (TryReadDeviceConfigFile(currentConfig, out udid, out persistedMac, out unusedReason))
+            {
+                Log("device identity source=user config " + currentConfig);
+                return true;
+            }
+
+            // 2. Another local Windows account ran the official launcher. This is the common
+            //    case when UAC uses a different administrator account. Using its full config
+            //    also keeps the launcher's persisted MAC (link) available.
+            string otherConfig = FindOtherProfileDeviceConfig(currentConfig, out udid, out persistedMac);
+            if (otherConfig.Length > 0)
+            {
+                Log("device identity source=other profile config " + otherConfig);
+                return true;
+            }
+
+            // 3. The launcher also writes DeviceUDID to HKLM, which is independent of the
+            //    Windows account that approved UAC / runs the tool.
+            string registryUdid = ReadRegistryDeviceUdid();
+            if (registryUdid.Length > 0)
+            {
+                udid = registryUdid;
+                persistedMac = "";
+                Log("device identity source=registry DeviceUDID");
+                return true;
+            }
+
+            Log("device identity unavailable (currentConfig=" + currentConfig + ", registry=missing, otherProfiles=none)");
+            return false;
+        }
+
+        static string GetDeviceConfigPath(string profileDir)
+        {
+            if (string.IsNullOrEmpty(profileDir)) return "";
+            return Path.Combine(profileDir, "AppData", "Roaming", "SilverPalaceLauncherCN", "data", "unique_device_id.conf.dat");
+        }
+
+        static bool TryReadDeviceConfigFile(string file, out string udid, out string persistedMac, out string reason)
+        {
+            udid = "";
+            persistedMac = "";
+            reason = "";
             try
             {
-                string file = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "SilverPalaceLauncherCN", "data", "unique_device_id.conf.dat");
-                if (!File.Exists(file))
+                if (string.IsNullOrEmpty(file) || !File.Exists(file))
                 {
                     Log("device config missing: " + file);
                     return false;
                 }
-                string raw = File.ReadAllText(file, Encoding.UTF8);
+                string raw;
+                using (FileStream fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (StreamReader reader = new StreamReader(fs, Encoding.UTF8, true))
+                {
+                    raw = reader.ReadToEnd();
+                }
                 Match sm = Regex.Match(raw, "\"state\"\\s*:\\s*\"([^\"]+)\"");
-                if (!sm.Success) { Log("state field missing in device config"); return false; }
-                string stateJson = Encoding.UTF8.GetString(Convert.FromBase64String(sm.Groups[1].Value));
+                if (!sm.Success)
+                {
+                    Log("state field missing in device config: " + file);
+                    return false;
+                }
+                string stateJson;
+                try
+                {
+                    stateJson = Encoding.UTF8.GetString(Convert.FromBase64String(sm.Groups[1].Value));
+                }
+                catch (Exception ex)
+                {
+                    Log("device state decode failed: " + file + ": " + ex.Message);
+                    return false;
+                }
                 Match fm = Regex.Match(stateJson, "\"fp\"\\s*:\\s*\"([0-9a-fA-F]+)\"");
                 if (!fm.Success || fm.Groups[1].Value.Length < DeviceUdidLength)
                 {
-                    Log("fp field missing or short in device state");
+                    Log("fp field missing or short in device state: " + file);
                     return false;
                 }
                 udid = fm.Groups[1].Value.Substring(0, DeviceUdidLength);
@@ -800,9 +869,112 @@ namespace SipaNoLauncher
             }
             catch (Exception ex)
             {
-                Log("device config read failed: " + ex.Message);
+                Log("device config read failed: " + file + ": " + ex.Message);
                 return false;
             }
+        }
+
+        static string ReadRegistryDeviceUdid()
+        {
+            string[] subkeys = new string[]
+            {
+                @"SOFTWARE\Happyelements\SilverPalaceLauncherCN",
+                @"SOFTWARE\WOW6432Node\Happyelements\SilverPalaceLauncherCN"
+            };
+            foreach (string subkey in subkeys)
+            {
+                try
+                {
+                    using (RegistryKey key = Registry.LocalMachine.OpenSubKey(subkey, false))
+                    {
+                        if (key == null) continue;
+                        string value = key.GetValue("DeviceUDID") as string;
+                        if (string.IsNullOrEmpty(value)) continue;
+                        if (value.Length < DeviceUdidLength)
+                        {
+                            Log("registry DeviceUDID too short in HKLM\\" + subkey);
+                            continue;
+                        }
+                        string candidate = value.Substring(0, DeviceUdidLength);
+                        if (!Regex.IsMatch(candidate, "^[0-9a-fA-F]+$"))
+                        {
+                            Log("registry DeviceUDID is not hex in HKLM\\" + subkey);
+                            continue;
+                        }
+                        Log("registry DeviceUDID found in HKLM\\" + subkey);
+                        return candidate;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log("registry DeviceUDID read failed: HKLM\\" + subkey + ": " + ex.Message);
+                }
+            }
+            return "";
+        }
+
+        static string FindOtherProfileDeviceConfig(string currentConfig, out string udid, out string persistedMac)
+        {
+            udid = "";
+            persistedMac = "";
+            string bestPath = "";
+            string bestUdid = "";
+            string bestMac = "";
+            DateTime bestTime = DateTime.MinValue;
+            string currentFull = "";
+            try { if (!string.IsNullOrEmpty(currentConfig)) currentFull = Path.GetFullPath(currentConfig); } catch { }
+
+            var roots = new List<string>();
+            try
+            {
+                string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                string systemDrive = Path.GetPathRoot(windows);
+                if (!string.IsNullOrEmpty(systemDrive)) roots.Add(Path.Combine(systemDrive, "Users"));
+            }
+            catch { }
+            try
+            {
+                string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                if (!string.IsNullOrEmpty(profile))
+                {
+                    string parent = Path.GetDirectoryName(profile.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    if (!string.IsNullOrEmpty(parent)) roots.Add(parent);
+                }
+            }
+            catch { }
+
+            foreach (string root in roots)
+            {
+                if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+                string[] dirs;
+                try { dirs = Directory.GetDirectories(root); } catch { continue; }
+                foreach (string dir in dirs)
+                {
+                    string candidatePath = GetDeviceConfigPath(dir);
+                    if (candidatePath.Length == 0 || !File.Exists(candidatePath)) continue;
+                    string full = "";
+                    try { full = Path.GetFullPath(candidatePath); } catch { }
+                    if (full.Length > 0 && currentFull.Length > 0 && string.Equals(full, currentFull, StringComparison.OrdinalIgnoreCase)) continue;
+                    string candidateUdid, candidateMac, candidateReason;
+                    if (!TryReadDeviceConfigFile(candidatePath, out candidateUdid, out candidateMac, out candidateReason)) continue;
+                    DateTime t = DateTime.MinValue;
+                    try { t = File.GetLastWriteTimeUtc(candidatePath); } catch { }
+                    if (bestPath.Length == 0 || t > bestTime)
+                    {
+                        bestPath = candidatePath;
+                        bestUdid = candidateUdid;
+                        bestMac = candidateMac;
+                        bestTime = t;
+                    }
+                }
+            }
+            if (bestPath.Length > 0)
+            {
+                udid = bestUdid;
+                persistedMac = bestMac;
+                return bestPath;
+            }
+            return "";
         }
 
         static string NormalizeMac(string s)
