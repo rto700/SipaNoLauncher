@@ -10,7 +10,7 @@ Start the *Silver Palace* (CN PC client) **without running the official launcher
 
 The *Silver Palace* client needs a launch handshake: a `-Key` argument, a shared-memory JSON payload, and a named-pipe connection. The official launcher normally creates these. This tool reads the installed launcher files and device data, generates the launch data itself, and starts the official `SilverPalaceClient.exe` wrapper directly — so `SilverPalaceLauncherCN.exe` does not need to run. Account login still happens inside the game.
 
-## Why the watchdog (the ghost-process bug)
+## Why the watchdog
 
 The *Silver Palace* client has a "half-shutdown" bug: after the game window closes, `SilverPalaceClient-Win64-Shipping.exe` sometimes stays alive with no window, almost no CPU progress, and roughly 2.4–4.7 GB of memory still allocated. The official launcher does not clean this up (the same ghost appears after launching through the official launcher). Leftovers consume memory and can interfere with the next launch.
 
