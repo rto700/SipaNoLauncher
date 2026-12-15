@@ -1,48 +1,113 @@
-# SipaHideLauncher
+# SipaNoLauncher
 
-让《白银之城》（Silver Palace，国服 PC 端）**不显示启动器**直接进游戏的 Windows 小工具。
+直接启动《白银之城》（Silver Palace，国服 PC 端）客户端，**不启动官方启动器进程**，并自带退出看门狗。
 
-> 非官方项目，与乐元素 / Elementa Games 无关。只是把官方启动器自动化，不修改任何游戏文件。
+> 非官方项目，与乐元素 / Elementa Games 无关。本工具不修改游戏文件；它绕过官方启动器，使用官方 `SilverPalaceClient.exe` 外壳和 `launcher_ipc.dll` 在本地重建启动握手。是否使用、是否违反游戏用户协议或触发反作弊，请自行判断并承担风险。
+
+[English](README.en.md)
 
 ## 为什么需要它
 
-《白银之城》的游戏本体不会自己启动：启动器登录后向服务端申请一个**一次性启动令牌**，再通过
-`-Key=<token>` 命令行参数 + 具名共享内存 + 命名管道三件套交给本体；本体里的 HeSDK 读不到就直接退出
-（实测约 12 秒）。所以“直接双击游戏 exe”是不可能的，官方启动器每次都得走一遍。
-
-这个工具做的事：**让官方启动器在后台隐身跑完这一步，自动点掉「开始游戏」，再把启动器收掉**。
-你看到的只有：UAC → 游戏窗口。
+《白银之城》游戏本体需要启动器提供 `-Key` 参数、共享内存 JSON 和命名管道握手。官方启动器通常负责生成这套数据。本工具读取当前安装里的启动器文件、设备信息和动态参数，自己生成启动数据，直接拉起官方 `SilverPalaceClient.exe` 外壳，因此不需要运行 `SilverPalaceLauncherCN.exe`。账号登录仍在游戏内完成。
 
 ## 特性
 
-- 启动器**完全不出现**：窗口在正常桌面启动后立刻移到屏幕外，并从任务栏 / Alt+Tab / 任务视图 / 托盘里摘掉
-- **单文件原生 exe**（约 23 KB），.NET Framework 4.8（Windows 10/11 自带），不需要装运行时
-- **不注入、不修改游戏文件、不模拟物理鼠标**：点击用 `PostMessage` 直接投递窗口消息，不移动光标、不抢焦点
-- **退出看门狗**：游戏客户端存在“退到一半卡住”的缺陷，进程会以 2.4 GB / 0% CPU 形式残留；
-  看门狗检测到窗口消失且累计 CPU 时间停止增长后自动清理
-- 快捷方式可直接传参 `--game "启动器路径"`；不传则自动从注册表探测安装位置（换版本目录也不会失效）
+- **不运行官方启动器进程**，只使用官方外壳和 `launcher_ipc.dll`
+- **动态读取/生成**：DeviceUDID、活动网卡 MAC、AES key/iv、`-Key`、共享内存名、管道名、Ticket 时间戳
+- **AES key/iv 动态提取**：启动时扫描当前安装的启动器二进制，不依赖固定常量；内置值仅作兜底
+- **固定路径可覆盖**：游戏路径、启动器目录、InstallDir、游戏进程名都能在快捷方式里追加参数
+- **退出看门狗**：游戏窗口消失且 CPU 不再推进后，清理幽灵进程及子进程
+- 单文件，.NET Framework 4.8（Windows 10/11 自带），无需额外运行时
 
 ## 系统要求
 
 - Windows 10 / 11 x64
-- 已安装**官方的国服启动器**（`SilverPalaceLauncherCN.exe`）
-- .NET Framework 4.8（Windows 10 1903 及以上自带）
+- 已安装官方的国服启动器，并至少正常启动过一次以生成设备 ID 配置文件
+- 启动器版本目录下存在 `launcher_ipc.dll`
+- .NET Framework 4.8
 
 ## 使用
 
-1. 从 Releases 页面下载 `SipaHideLauncher.exe`；自行编译的话产物在 `dist\SipaHideLauncher.exe`。
-2. 直接双击 `SipaHideLauncher.exe` 即可，**不需要任何参数**（默认自动从注册表探测启动器位置）。
-3. 如果启动器装在非标准位置、自动探测不到，可在快捷方式目标里追加 `--game` 指定：
+从 Releases 下载 `SipaNoLauncher.exe`，或自行编译得到 `dist\SipaNoLauncher.exe`。
 
-   ```
-   SipaHideLauncher.exe --game "<启动器完整路径>"
-   ```
+1. 双击运行，接受 UAC（程序清单要求管理员权限）。
+2. 不带参数时，自动通过注册表/默认目录定位启动器和游戏目录。
+3. 游戏窗口出现后正常登录；关闭游戏后看门狗会清理残留进程。
+4. 日志写入 exe 同目录的 `SipaNoLauncher.log`。
 
-   `<启动器完整路径>` 是占位符，按实际安装位置填写（包含 `SilverPalaceLauncherCN.exe`）。
+### 可选参数
 
-4. 双击后点一次 UAC「是」→ 几秒后游戏窗口出现。
+不填写时使用自动定位；填写后优先使用手动值。
 
-启动器登录态过期时，工具没法自动处理：45 秒内点不到游戏会把启动器窗口放回屏幕，让你扫码/登录。
+| 参数 | 说明 | 不填写时 |
+|---|---|---|
+| `--game <路径>` | 游戏/启动器位置。可填游戏目录、`SilverPalaceClient.exe`、`SilverPalaceClient-Win64-Shipping.exe`、启动器目录、`SilverPalaceLauncherCN.exe` 或安装根目录 | 自动通过注册表/默认目录定位 |
+| `--launcher-dir <路径>` | 启动器版本目录（包含 `SilverPalaceLauncherCN.exe` 和 `launcher_ipc.dll`） | 从 `--game` 或安装目录自动寻找最新版本 |
+| `--install-dir <路径>` | 写入共享内存 JSON 的 `InstallDir`（Paks 目录） | 由游戏目录推导 `SDKGamedata\Paks` |
+| `--game-process <名称>` | 要监视的游戏进程/exe 名称，可带或不带 `.exe` | `SilverPalaceClient-Win64-Shipping` |
+
+别名：`--game` 也可写作 `--game-path` / `--launcher` / `-LauncherExe`；也支持 `--参数=值` 形式。未知参数或缺失参数值会报错退出，不会静默忽略。
+
+示例（`<...>` 表示按实际安装位置填写）：
+
+```text
+SipaNoLauncher.exe --game "<Silver Palace 目录>"
+SipaNoLauncher.exe --game "<启动器版本目录>\SilverPalaceLauncherCN.exe"
+SipaNoLauncher.exe --game "<Silver Palace 目录>" --install-dir "<Silver Palace 目录>\SDKGamedata\Paks"
+SipaNoLauncher.exe --launcher-dir "<启动器版本目录>" --game "<Silver Palace 目录>"
+```
+
+快捷方式里可在“属性 → 目标”一栏，把参数追加到 exe 路径后面：
+
+```text
+"<SipaNoLauncher.exe 的完整路径>" --game "<Silver Palace 目录>"
+```
+
+## 仍然动态读取的参数
+
+每次启动都会重新读取或生成，**不提供手动覆盖**：
+
+- **DeviceUDID**：读取 `%APPDATA%\SilverPalaceLauncherCN\data\unique_device_id.conf.dat`，解析 state JSON，取 `fp` 前 36 位。
+- **MAC**：优先选择活动物理网卡（匹配配置里的 `link`、有 IPv4 网关者优先），否则回退到配置里的 `link`。
+- **AES key/iv**：启动时扫描当前安装的 `SilverPalaceLauncherCN.exe`，寻找相邻的 32 字符 base64 key 和 24 字符 base64 iv（解码后为 24/16 字节且是 ASCII），并用文件里的原始 ASCII key/iv 做交叉校验；找不到再尝试 `launchbase_dynamic.dll`；都失败才使用内置回退值。
+- **`-Key`、共享内存名、管道名**：每次随机/加密生成。
+- **Ticket 时间戳和 JSON 内的 `Timestamp`**。
+- **官方 `launcher_ipc.dll` 的管道握手**。
+
+`env=official_cn_release` 等仍固定；AES key/iv 优先动态提取，内置值仅作兜底。
+
+## 工作原理
+
+1. 构造 `-Key` 和共享内存 JSON：
+   - AES-192-CBC，key/iv 启动时从启动器二进制动态提取（内置值兜底）；
+   - `-Key` = Base64(AES("SilverPalace_<32hex>"))；
+   - 共享内存内容 = Base64(AES(JSON))；
+   - Ticket = `||<当前活动网卡MAC>|<本地时间>|<AES key 的 base64>`。
+2. 创建 `SilverPalace_<guid>` 共享内存和 `_sem` 信号量。
+3. 加载官方 `launcher_ipc.dll`，创建 `\\.\pipe\SPLauncher_<guid>` 并处理游戏握手。
+4. 以 `-Key=... -ClickId= --enable-metrics --log-level=info` 启动官方 `SilverPalaceClient.exe` 外壳。
+5. 监视游戏进程/窗口；窗口消失后若 CPU 不再推进或超时，杀掉游戏、子进程和外壳进程。
+
+## 已验证
+
+当前机器、国服 `1.2.8.2416` 上已验证：
+
+- 不启动官方启动器进程即可拉起游戏；
+- `LauncherIpcIsAuthenticated()` 通过，游戏窗口出现；
+- 游戏内账号登录正常；
+- 动态读取的 DeviceUDID、MAC 与官方一致；
+- AES key/iv 已从当前 `SilverPalaceLauncherCN.exe` 动态提取，并成功完成启动与 IPC 认证；
+- 关闭游戏窗口后，看门狗成功清理幽灵进程。
+
+## 限制与风险
+
+- 依赖当前官方启动器/游戏版本的本地启动协议和文件布局；游戏或启动器更新后可能失效。
+- AES key/iv 的提取依赖启动器把 key/iv 以“相邻 base64 字符串”的形式存放；若未来改为混淆/加密，可能需要适配，内置兜底也会过期。
+- 目前只扫描启动器 exe 和 `launchbase_dynamic.dll`，不扫描约 222 MB 的游戏本体。
+- 没有保留“官方启动器隐藏启动”的线上回退逻辑；本工具只走直接启动。
+- 若 `unique_device_id.conf.dat` 不存在，需要先用官方启动器正常启动一次生成设备 ID。
+- 绕过官方启动器是否违反游戏用户协议、是否触发反作弊或带来账号风险，本项目不作保证；请自行判断并承担风险。
+- 仅测试了国服 `1.2.8.2416` 和当前机器。
 
 ## 从源码编译
 
@@ -50,52 +115,26 @@
 
 ```powershell
 .\build.ps1
-# 产物：dist\SipaHideLauncher.exe
+# 产物：dist\SipaNoLauncher.exe
 ```
 
-## 参数
-
-| 参数 | 说明 |
-|---|---|
-| `--game <path>` / `--launcher <path>` / `--game=<path>` | 启动器 exe 完整路径 |
-| `-LauncherExe <path>` | 同上（兼容旧写法） |
-| `--force` | 忽略“游戏已经在运行”的检查 |
-| `--game-process <name>` | 游戏主进程名，默认 `SilverPalaceClient-Win64-Shipping` |
+可通过 `-OutputDir` 指定其他输出目录。
 
 ## 退出码
 
 | 码 | 含义 |
 |---|---|
-| 0 | 正常（启动成功，或检测到游戏已在运行） |
-| 3 | 启动器进程创建失败（通常是权限问题） |
-| 4 | 找不到启动器窗口 |
-| 5 | 点击 8 次仍未启动游戏（会把启动器放回屏幕） |
-| 7 | 找不到启动器 exe |
+| 0 | 正常（启动成功、已有游戏窗口运行，或已有实例运行） |
+| 2 | 参数错误 |
+| 3 | 启动后未找到游戏进程 |
+| 4 | 游戏在启动阶段退出 |
+| 7 | 找不到游戏/启动器路径或必要文件 |
+| 8 | 读不到设备 ID 或 MAC |
 | 9 | 未处理异常 |
-
-## 工作原理
-
-简短版：启动器 → 正常桌面启动 → 移出屏幕 → 摘任务栏/托盘 → 定点点击「开始游戏」→ 等游戏窗口 → 收掉启动器。
-
-细节（令牌校验、隐身窗口技巧、两套点击坐标模型、DPI 适配、看门狗判定）见
-[docs/technical-details.md](docs/technical-details.md)。
-
-## 已知限制
-
-- 每次都要点一次 UAC：官方启动器清单是 `requireAdministrator`，而且它是高完整性进程，
-  普通权限既启不动也控制不了（UIPI 会拦窗口消息）
-- 启动器 UI 改版后按钮位置会变，需要重新校准（见 [docs/faq.md](docs/faq.md)）
-- 未签名的 exe，部分杀软可能误报，需要手动加白
-- 只针对国服启动器 UI 编写；国际服/其他渠道服没有测试
-
-## 常见问题
-
-见 [docs/faq.md](docs/faq.md)。
 
 ## 免责声明
 
-本项目只做“启动官方启动器 + 自动点击”，不注入游戏进程、不修改游戏文件、不绕过任何校验。
-是否使用、是否违反游戏用户协议由使用者自行判断并承担风险；官方调整启动器或校验机制后本工具可能失效。
+本项目不修改游戏文件、不注入游戏进程，但会绕过官方启动器的本地启动流程。是否使用、是否影响账号安全由使用者自行判断并承担风险；官方调整启动器或游戏协议后本工具可能失效。
 
 ## 许可
 

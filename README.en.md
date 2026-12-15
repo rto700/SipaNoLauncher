@@ -1,70 +1,140 @@
-# SipaHideLauncher
+# SipaNoLauncher
 
-Start *Silver Palace* (CN PC client) **without showing its launcher** on Windows.
+Start the *Silver Palace* (CN PC client) **without running the official launcher**, with an exit watchdog built in.
 
-> Unofficial. Not affiliated with Elementa Games / Happy Elements. It only automates the official launcher.
+> Unofficial project. Not affiliated with Elementa Games / Happy Elements. This tool does not modify game files, but it bypasses the official launcher and reconstructs the local launch handshake with the official `SilverPalaceClient.exe` wrapper and `launcher_ipc.dll`. Use at your own risk; check the game's terms of service and any anti-cheat/account implications yourself.
+
+[中文](README.md)
 
 ## Why this exists
 
-The game client refuses to start on its own: the launcher obtains a one-time launch token from the
-server and hands it to the client via the `-Key=<token>` command line, a named shared-memory block and a
-named pipe. Without it the client exits within seconds. So there is no way to skip the launcher — only to
-hide it.
-
-This tool runs the official launcher **invisibly**, clicks its “开始游戏” (Start Game) button by posting
-window messages, and closes it once the game window is up. All you see: one UAC prompt, then the game.
+The *Silver Palace* client needs a launch handshake: a `-Key` argument, a shared-memory JSON payload, and a named-pipe connection. The official launcher normally creates these. This tool reads the installed launcher files and device data, generates the launch data itself, and starts the official `SilverPalaceClient.exe` wrapper directly — so `SilverPalaceLauncherCN.exe` does not need to run. Account login still happens inside the game.
 
 ## Features
 
-- Launcher never appears: moved off-screen, removed from taskbar / Alt+Tab / task view / tray
-- Single native exe (~23 KB), .NET Framework 4.8 (built into Windows 10/11)
-- No injection, no game-file modification, no physical mouse simulation — `PostMessage` only,
-  the cursor is never moved and focus is never stolen
-- Exit watchdog: the client has a “half shutdown” bug that leaves a 2.4 GB / 0 % CPU ghost process;
-  the watchdog reaps it once the window is gone and CPU time stops advancing
-- Shortcut argument `--game "<launcher path>"`, or auto-detect from the registry
+- **Does not run the official launcher process**; uses the official wrapper and `launcher_ipc.dll`
+- **Dynamic values**: DeviceUDID, active NIC MAC, AES key/iv, `-Key`, shared-memory name, pipe name, ticket timestamp
+- **Dynamic AES key/iv extraction** from the installed launcher binary; no fixed constants required (the built-in values are only a fallback)
+- **Fixed paths can be overridden** via shortcut arguments: game path, launcher directory, InstallDir, game process name
+- **Exit watchdog**: when the game window disappears and CPU time stops advancing, cleans up the ghost client and its child processes
+- Single file, .NET Framework 4.8 (built into Windows 10/11), no extra runtime needed
 
 ## Requirements
 
 - Windows 10 / 11 x64
-- Official CN launcher installed (`SilverPalaceLauncherCN.exe`)
+- Official CN launcher installed (and run at least once to create the device-ID config file)
+- `launcher_ipc.dll` present in the launcher version directory
 - .NET Framework 4.8
 
 ## Usage
 
-Download `SipaHideLauncher.exe` from Releases (or run `dist\SipaHideLauncher.exe` after building), then double-click it.
-No arguments are required: the official launcher is auto-detected from the registry.
+Download `SipaNoLauncher.exe` from Releases, or build it to `dist\SipaNoLauncher.exe`.
 
-If the launcher lives in a non-standard location, pass `--game` (placeholder in angle brackets, use the real full path):
+1. Double-click and accept the UAC prompt (the manifest requires administrator privileges).
+2. With no arguments, the tool auto-detects the launcher and game directory from the registry/default locations.
+3. Log in normally in the game window. When you close the game, the watchdog cleans up any lingering process.
+4. The log is written to `SipaNoLauncher.log` next to the exe.
 
+### Optional arguments
+
+If omitted, paths are auto-detected. If supplied, manual values take precedence.
+
+| Argument | Description | When omitted |
+|---|---|---|
+| `--game <path>` | Game/launcher location. Accepts the game root, `SilverPalaceClient.exe`, `SilverPalaceClient-Win64-Shipping.exe`, launcher directory, `SilverPalaceLauncherCN.exe`, or the install root | Auto-detect from registry/default locations |
+| `--launcher-dir <path>` | Launcher version directory containing `SilverPalaceLauncherCN.exe` and `launcher_ipc.dll` | Find the latest version from `--game` or the install directory |
+| `--install-dir <path>` | `InstallDir` written to the shared-memory JSON (the Paks directory) | Derive `<game root>\SDKGamedata\Paks` |
+| `--game-process <name>` | Name of the game process/exe to watch (with or without `.exe`) | `SilverPalaceClient-Win64-Shipping` |
+
+Aliases: `--game` can also be written as `--game-path`, `--launcher`, or `-LauncherExe`; `--name=value` syntax is also accepted. Unknown arguments or missing values cause an error instead of being ignored.
+
+Examples (`<...>` is a placeholder for your real installation):
+
+```text
+SipaNoLauncher.exe --game "<Silver Palace directory>"
+SipaNoLauncher.exe --game "<launcher version directory>\SilverPalaceLauncherCN.exe"
+SipaNoLauncher.exe --game "<Silver Palace directory>" --install-dir "<Silver Palace directory>\SDKGamedata\Paks"
+SipaNoLauncher.exe --launcher-dir "<launcher version directory>" --game "<Silver Palace directory>"
 ```
-SipaHideLauncher.exe --game "<full path to SilverPalaceLauncherCN.exe>"
+
+To pass arguments through a shortcut, edit its Properties → Target and append them after the exe path:
+
+```text
+"<full path to SipaNoLauncher.exe>" --game "<Silver Palace directory>"
 ```
 
-Accept the UAC prompt and wait for the game window.
+## Values still read dynamically
+
+Every launch reads or generates these again; they are **not manually overridable**:
+
+- **DeviceUDID**: read from `%APPDATA%\SilverPalaceLauncherCN\data\unique_device_id.conf.dat`, parse the base64 state JSON, and take the first 36 characters of `fp`.
+- **MAC**: prefer an active physical NIC (prefer the one matching `link` and having an IPv4 gateway); otherwise fall back to `link` in the config.
+- **AES key/iv**: scan the installed `SilverPalaceLauncherCN.exe` for adjacent 32-character base64 key and 24-character base64 iv strings (decode to 24/16 bytes and printable ASCII), cross-check the raw ASCII key/iv in the same file; if not found, scan `launchbase_dynamic.dll`; if both fail, fall back to built-in values.
+- **`-Key`, shared-memory name, pipe name**: generated/encrypted on every launch.
+- **Ticket timestamp and JSON `Timestamp`**.
+- **The pipe handshake with the official `launcher_ipc.dll`**.
+
+`env=official_cn_release` and similar constants remain fixed; AES key/iv is extracted dynamically first, with built-in values as fallback only.
+
+## How it works
+
+1. Builds the `-Key` and shared-memory JSON:
+   - AES-192-CBC; key/iv extracted from the launcher binary at startup (built-in fallback);
+   - `-Key` = Base64(AES("SilverPalace_<32hex>"));
+   - shared-memory content = Base64(AES(JSON));
+   - Ticket = `||<active NIC MAC>|<local time>|<base64 of the AES key>`.
+2. Creates the `SilverPalace_<guid>` shared memory and `_sem` semaphore.
+3. Loads the official `launcher_ipc.dll`, creates `\\.\pipe\SPLauncher_<guid>`, and handles the game handshake.
+4. Starts the official `SilverPalaceClient.exe` wrapper with `-Key=... -ClickId= --enable-metrics --log-level=info`.
+5. Watches the game process/window; if the window disappears and CPU time stops advancing (or a timeout elapses), kills the game, its children, and the wrapper.
+
+## Tested
+
+On the current machine with CN `1.2.8.2416`:
+
+- starts the game without running the official launcher process;
+- `LauncherIpcIsAuthenticated()` returns true and the game window appears;
+- in-game account login works;
+- dynamically read DeviceUDID and MAC match the official values;
+- AES key/iv is extracted from the current `SilverPalaceLauncherCN.exe` and the launch/IPC handshake succeeds;
+- after closing the game window, the watchdog cleans up the ghost process.
+
+## Limitations and risks
+
+- Depends on the current launcher/game version's local protocol and file layout; game or launcher updates may break it.
+- AES key/iv extraction relies on the launcher storing them as adjacent base64 strings. If this changes to obfuscation/encryption, the extractor may need updating, and the built-in fallback may become stale.
+- Currently scans only the launcher exe and `launchbase_dynamic.dll`, not the ~222 MB game executable.
+- No hidden-start fallback via the official launcher; this tool only supports the direct-launch path.
+- If `unique_device_id.conf.dat` does not exist, run the official launcher once to generate it.
+- Bypassing the official launcher may violate the game's terms and may create anti-cheat/account risk; no guarantee is made. Use at your own risk.
+- Only tested on CN `1.2.8.2416` and the current machine.
 
 ## Build
 
+Only the `.NET Framework` `csc.exe` that ships with Windows is required; Visual Studio is not needed.
+
 ```powershell
-.\build.ps1          # -> dist\SipaHideLauncher.exe
+.\build.ps1
+# output: dist\SipaNoLauncher.exe
 ```
 
-Only the `csc.exe` that ships with the .NET Framework is needed.
+Use `-OutputDir` to choose another output directory.
 
 ## Exit codes
 
-`0` ok · `3` could not create launcher · `4` no launcher window · `5` start button never worked ·
-`7` launcher exe not found · `9` unhandled exception
-
-## More
-
-- How it works: [docs/technical-details.md](docs/technical-details.md)
-- FAQ: [docs/faq.md](docs/faq.md)
+| Code | Meaning |
+|---|---|
+| 0 | Normal (launch succeeded, a game window is already running, or another instance is already running) |
+| 2 | Argument error |
+| 3 | Game process did not appear after launch |
+| 4 | Game exited during startup |
+| 7 | Game/launcher paths or required files not found |
+| 8 | Device ID or MAC could not be read |
+| 9 | Unhandled exception |
 
 ## Disclaimer
 
-This project only launches and clicks the official launcher. It does not inject into or modify the game.
-Use at your own risk; it may break whenever the launcher or its checks change.
+This project does not modify game files or inject into the game process, but it bypasses the official launcher's local launch flow. Whether it affects account safety is for the user to judge and bear. It may break when the official launcher or game protocol changes.
 
 ## License
 
