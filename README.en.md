@@ -10,13 +10,26 @@ Start the *Silver Palace* (CN PC client) **without running the official launcher
 
 The *Silver Palace* client needs a launch handshake: a `-Key` argument, a shared-memory JSON payload, and a named-pipe connection. The official launcher normally creates these. This tool reads the installed launcher files and device data, generates the launch data itself, and starts the official `SilverPalaceClient.exe` wrapper directly — so `SilverPalaceLauncherCN.exe` does not need to run. Account login still happens inside the game.
 
+## Why the watchdog (the ghost-process bug)
+
+The *Silver Palace* client has a "half-shutdown" bug: after the game window closes, `SilverPalaceClient-Win64-Shipping.exe` sometimes stays alive with no window, almost no CPU progress, and roughly 2.4–4.7 GB of memory still allocated. The official launcher does not clean this up (the same ghost appears after launching through the official launcher). Leftovers consume memory and can interfere with the next launch.
+
+SipaNoLauncher stays running as a watchdog after starting the game:
+
+- after the window disappears, it first waits for a normal shutdown;
+- if the cumulative CPU time makes no progress for 5 seconds after the window is gone, or the window has been gone for 30 seconds, it treats the process as a ghost and kills the game, its child processes, and the wrapper;
+- on a normal exit it cleans up the wrapper and exits;
+- at startup it also removes existing windowless game clients.
+
+This watchdog is not an optional extra: because the tool no longer runs the official launcher for cleanup, it has to own this cleanup itself.
+
 ## Features
 
 - **Does not run the official launcher process**; uses the official wrapper and `launcher_ipc.dll`
 - **Dynamic values**: DeviceUDID, active NIC MAC, AES key/iv, `-Key`, shared-memory name, pipe name, ticket timestamp
 - **Dynamic AES key/iv extraction** from the installed launcher binary; no fixed constants required (the built-in values are only a fallback)
 - **Fixed paths can be overridden** via shortcut arguments: game path, launcher directory, InstallDir, game process name
-- **Exit watchdog**: when the game window disappears and CPU time stops advancing, cleans up the ghost client and its child processes
+- **Exit watchdog**: handles the game's "window closes but process stays" ghost-process bug (see above)
 - Single file, .NET Framework 4.8 (built into Windows 10/11), no extra runtime needed
 
 ## Requirements
