@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Start Silver Palace without the official launcher")]
 [assembly: AssemblyProduct("SipaNoLauncher")]
 [assembly: AssemblyCopyright("MIT License")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyFileVersion("1.0.2.0")]
 
 namespace SipaNoLauncher
 {
@@ -46,6 +46,7 @@ namespace SipaNoLauncher
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
         [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int MessageBoxW(IntPtr owner, string text, string caption, uint type);
@@ -1208,6 +1209,7 @@ namespace SipaNoLauncher
                 uint wp;
                 Native.GetWindowThreadProcessId(h, out wp);
                 if ((int)wp != pid || found != IntPtr.Zero) return true;
+                if (Native.IsIconic(h)) { found = h; return false; }
                 if (!Native.IsWindowVisible(h)) return true;
                 var r = RectOf(h);
                 if ((r.Right - r.Left) >= 800 && (r.Bottom - r.Top) >= 600) { found = h; return false; }
@@ -1220,10 +1222,22 @@ namespace SipaNoLauncher
         {
             if (h != IntPtr.Zero && Native.IsWindow(h))
             {
-                if (!Native.IsWindowVisible(h)) return false;
-                var r = RectOf(h);
-                return (r.Right - r.Left) >= 800 && (r.Bottom - r.Top) >= 600;
+                uint wp;
+                Native.GetWindowThreadProcessId(h, out wp);
+                if ((int)wp == pid)
+                {
+                    // A minimized window is still a live game window. Its rectangle moves
+                    // off-screen and shrinks (about 314x50), so never judge it by size.
+                    if (Native.IsIconic(h)) return true;
+                    if (Native.IsWindowVisible(h))
+                    {
+                        var r = RectOf(h);
+                        if ((r.Right - r.Left) >= 800 && (r.Bottom - r.Top) >= 600) return true;
+                    }
+                }
             }
+            // The cached handle may be stale, hidden, or belong to another window now.
+            // Look for another live window owned by the game process.
             return FindGameWindow(pid) != IntPtr.Zero;
         }
 
