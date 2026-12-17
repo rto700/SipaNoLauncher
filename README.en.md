@@ -16,6 +16,19 @@ Start the *Silver Palace* (CN PC client) **without running the official launcher
     - on a normal exit it cleans up the wrapper and exits;
     - at startup it also removes existing windowless game clients.
 
+## Known root cause (reported): ray tracing × ACE exit deadlock
+
+A user's crash-stack investigation indicates that, with ray tracing enabled, the lingering process after closing the game can be explained by an exit-time deadlock:
+
+1. During shutdown, `ucrtbase!execute_onexit_table` invokes the ACE exit callback, which triggers a null-pointer read exception (`0xC0000005`) at `ACE-Base64.dll+0x339C19`.
+2. ACE's crash handler then calls `dbgcore!MiniDumpWriteDump` inside the process, suspending the other threads.
+3. A D3D background thread is concurrently freeing heap memory inside `ntdll!RtlFreeHeap` while holding the process heap lock; its call stack passes through the NVIDIA ray-tracing related drivers `nvwgf2umx.dll` / `nvrtum64.dll` / `nvcuda64.dll`.
+4. With the heap-lock holder suspended, `MiniDumpWriteDump` and that background thread deadlock permanently on the heap lock, so the process cannot exit.
+
+In the reported case, disabling ray tracing allowed the game process to exit normally with no lingering process. This is a compatibility/timing defect between ACE's exit/crash handling and NVIDIA's ray-tracing driver; it is not caused by SipaNoLauncher injection or game-file modifications, and it is neither a classic zombie process nor a memory leak. This is one identified root cause; not every lingering process is necessarily caused by it.
+
+Users running with ray tracing can turn it off in the game settings before exiting; the watchdog remains a fallback for users who keep ray tracing enabled and for other causes of lingering processes.
+
 ## Features
 
 - **Does not run the official launcher process**; uses the official wrapper and `launcher_ipc.dll`
