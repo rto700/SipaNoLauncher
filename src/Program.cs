@@ -1222,23 +1222,13 @@ namespace SipaNoLauncher
             if (Native.IsIconic(h)) return true;
             if (!Native.IsWindowVisible(h)) return false;
 
-            // Unreal's main window is a top-level "UnrealWindow". Accept it at any
-            // size: a game update or a 1920x1080 in-game resolution under 200% DPI
-            // produces an outer rect of about 973x576, which is below the old
-            // 800x600 heuristic and made a real window look like a ghost.
+            // The game's real top-level window has the "UnrealWindow" class.
+            // Callers already verify that the window belongs to the game PID.
+            // Do not judge it by rectangle size: DPI scaling, the in-game
+            // resolution and window borders all change the outer rectangle.
             var cls = new StringBuilder(256);
             Native.GetClassNameW(h, cls, 256);
-            if (string.Equals(cls.ToString(), "UnrealWindow", StringComparison.Ordinal))
-            {
-                var title = new StringBuilder(256);
-                Native.GetWindowTextW(h, title, 256);
-                if (title.ToString().IndexOf("SilverPalace", StringComparison.OrdinalIgnoreCase) >= 0)
-                    return true;
-            }
-
-            // Keep the old size-based fallback for any other window class/title.
-            var r = RectOf(h);
-            return (r.Right - r.Left) >= 800 && (r.Bottom - r.Top) >= 600;
+            return string.Equals(cls.ToString(), "UnrealWindow", StringComparison.Ordinal);
         }
 
         static bool TestGameWindow(int pid, IntPtr h)
