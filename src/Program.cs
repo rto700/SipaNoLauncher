@@ -1209,13 +1209,36 @@ namespace SipaNoLauncher
                 uint wp;
                 Native.GetWindowThreadProcessId(h, out wp);
                 if ((int)wp != pid || found != IntPtr.Zero) return true;
-                if (Native.IsIconic(h)) { found = h; return false; }
-                if (!Native.IsWindowVisible(h)) return true;
-                var r = RectOf(h);
-                if ((r.Right - r.Left) >= 800 && (r.Bottom - r.Top) >= 600) { found = h; return false; }
+                if (IsGameWindowCandidate(h)) { found = h; return false; }
                 return true;
             }, IntPtr.Zero);
             return found;
+        }
+
+        static bool IsGameWindowCandidate(IntPtr h)
+        {
+            // A minimized window is still a live game window. Its rectangle is
+            // off-screen (e.g. -16000,-16000) and tiny, so never use size for it.
+            if (Native.IsIconic(h)) return true;
+            if (!Native.IsWindowVisible(h)) return false;
+
+            // Unreal's main window is a top-level "UnrealWindow". Accept it at any
+            // size: a game update or a 1920x1080 in-game resolution under 200% DPI
+            // produces an outer rect of about 973x576, which is below the old
+            // 800x600 heuristic and made a real window look like a ghost.
+            var cls = new StringBuilder(256);
+            Native.GetClassNameW(h, cls, 256);
+            if (string.Equals(cls.ToString(), "UnrealWindow", StringComparison.Ordinal))
+            {
+                var title = new StringBuilder(256);
+                Native.GetWindowTextW(h, title, 256);
+                if (title.ToString().IndexOf("SilverPalace", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return true;
+            }
+
+            // Keep the old size-based fallback for any other window class/title.
+            var r = RectOf(h);
+            return (r.Right - r.Left) >= 800 && (r.Bottom - r.Top) >= 600;
         }
 
         static bool TestGameWindow(int pid, IntPtr h)
@@ -1226,14 +1249,7 @@ namespace SipaNoLauncher
                 Native.GetWindowThreadProcessId(h, out wp);
                 if ((int)wp == pid)
                 {
-                    // A minimized window is still a live game window. Its rectangle moves
-                    // off-screen and shrinks (about 314x50), so never judge it by size.
-                    if (Native.IsIconic(h)) return true;
-                    if (Native.IsWindowVisible(h))
-                    {
-                        var r = RectOf(h);
-                        if ((r.Right - r.Left) >= 800 && (r.Bottom - r.Top) >= 600) return true;
-                    }
+                    if (IsGameWindowCandidate(h)) return true;
                 }
             }
             // The cached handle may be stale, hidden, or belong to another window now.
