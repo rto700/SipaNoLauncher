@@ -4,7 +4,7 @@
 
 > 非官方项目，与乐元素 / Elementa Games 无关。本工具不修改游戏文件；它绕过官方启动器，使用官方 `SilverPalaceClient.exe` 外壳和 `launcher_ipc.dll` 在本地重建启动握手。是否使用、是否违反游戏用户协议或触发反作弊，请自行判断并承担风险。
 
-[English](README.en.md)
+[English](README.en.md) · [更新日志](CHANGELOG.md)
 
 ## 为什么需要它
 

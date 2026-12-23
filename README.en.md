@@ -4,7 +4,7 @@ Start the *Silver Palace* (CN PC client) **without running the official launcher
 
 > Unofficial project. Not affiliated with Elementa Games / Happy Elements. This tool does not modify game files, but it bypasses the official launcher and reconstructs the local launch handshake with the official `SilverPalaceClient.exe` wrapper and `launcher_ipc.dll`. Use at your own risk; check the game's terms of service and any anti-cheat/account implications yourself.
 
-[中文](README.md)
+[中文](README.md) · [Changelog](CHANGELOG.md)
 
 ## Why this exists
 
@@ -116,6 +116,10 @@ Every launch reads or generates these again; they are **not manually overridable
 3. Loads the official `launcher_ipc.dll`, creates `\\.\pipe\SPLauncher_<guid>`, and handles the game handshake.
 4. Starts the official `SilverPalaceClient.exe` wrapper with `-Key=... -ClickId= --enable-metrics --log-level=info`.
 5. Watches the game process/window; if the window disappears and CPU time stops advancing (or a timeout elapses), kills the game, its children, and the wrapper.
+
+### Window recognition (2026-12-24 adaptation)
+
+The main window is now identified by **game process PID + a visible top-level window + window class `UnrealWindow`** (a minimized window still counts as present). It no longer uses the window rectangle size or title. Early versions without class-based matching used the 800×600 threshold only as a heuristic to exclude launcher/IME/tool windows; PID plus class now make that unnecessary, so the size check is removed entirely. With the old threshold, Silver Palace 1.0.0.36 at a 1920×1080 in-game resolution and 200% Windows scaling produced an outer rectangle of about `973×576` (client area about `960×540`), which was misclassified as "window gone"; after 60 seconds the watchdog treated the still-running game process as a ghost and killed it.
 
 ## Tested
 
