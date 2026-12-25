@@ -18,8 +18,8 @@ using Microsoft.Win32;
 [assembly: AssemblyDescription("Start Silver Palace without the official launcher")]
 [assembly: AssemblyProduct("SipaNoLauncher")]
 [assembly: AssemblyCopyright("MIT License")]
-[assembly: AssemblyVersion("1.0.2.0")]
-[assembly: AssemblyFileVersion("1.0.2.0")]
+[assembly: AssemblyVersion("1.0.4.0")]
+[assembly: AssemblyFileVersion("1.0.4.0")]
 
 namespace SipaNoLauncher
 {
@@ -194,6 +194,7 @@ namespace SipaNoLauncher
         const string AesIV = "1aORFg5tC2AT5MBM";
         const string EnvName = "official_cn_release";
         const int DeviceUdidLength = 36;
+        const int KeepShaderCacheSets = 2;
 
         static readonly object LogLock = new object();
         static string exeDir;
@@ -419,6 +420,7 @@ namespace SipaNoLauncher
             Log("deviceUdid=" + udid + " mac=" + mac);
 
             if (!PrepareGameState()) return 0;
+            CleanupOldShaderCaches();
 
             Ipc.Load(ipcDll);
             string pipeName = Ipc.GeneratePipeName();
@@ -541,6 +543,7 @@ namespace SipaNoLauncher
             Log("watchdog started game=" + gamePid + " wrapper=" + wrapperPid);
             Watchdog(gamePid, gameHwnd, wrapperPid, gameStart);
             Log("watchdog exit");
+            CleanupOldShaderCaches();
             Ipc.StopServer();
             return 0;
         }
@@ -1317,6 +1320,133 @@ namespace SipaNoLauncher
                 try { gp.Dispose(); } catch { }
                 Thread.Sleep(1000);
             }
+        }
+
+        static void CleanupOldShaderCaches()
+        {
+            try
+            {
+                // The game may still be terminating after the watchdog issued a kill.
+                for (int i = 0; i < 20 && PidsOf(gameProcessName).Count > 0; i++) Thread.Sleep(100);
+                if (PidsOf(gameProcessName).Count > 0)
+                {
+                    Log("shader cache cleanup skipped: game is still running");
+                    return;
+                }
+
+                string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                string cacheDir = Path.Combine(Path.Combine(local, "NVIDIA"), "DXCache");
+                if (!Directory.Exists(cacheDir)) return;
+
+                string summary = CleanupOldShaderCacheSets(cacheDir, gameProcessName, KeepShaderCacheSets, false);
+                if (summary.Length > 0) Log("shader cache cleanup: " + summary);
+            }
+            catch (Exception ex)
+            {
+                Log("shader cache cleanup failed: " + ex.GetType().Name + ": " + ex.Message);
+            }
+        }
+
+        // NVIDIA DXCache stores "<8 hex prefix><8 hex cache-set id>.nvph"; the file header
+        // names the executable that owns it. Keep the newest sets and delete older ones.
+        static string CleanupOldShaderCacheSets(string cacheDir, string processName, int keepSets, bool dryRun)
+        {
+            if (keepSets < 1) keepSets = 1;
+            string procName = (processName ?? "").Trim();
+            if (procName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                procName = procName.Substring(0, procName.Length - 4);
+            if (procName.Length == 0) return "";
+            if (PidsOf(procName).Count > 0) return "skipped: " + procName + " is running";
+
+            string needle = procName.ToLowerInvariant() + ".exe";
+            var groups = new Dictionary<string, List<FileInfo>>();
+            foreach (string path in Directory.GetFiles(cacheDir, "*.nvph"))
+            {
+                try
+                {
+                    string baseName = Path.GetFileNameWithoutExtension(path);
+                    if (baseName.Length != 16) continue;
+                    bool isHex = true;
+                    for (int i = 0; i < baseName.Length; i++)
+                    {
+                        char c = baseName[i];
+                        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) { isHex = false; break; }
+                    }
+                    if (!isHex) continue;
+
+                    string header;
+                    using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    {
+                        byte[] buffer = new byte[512];
+                        int read = fs.Read(buffer, 0, buffer.Length);
+                        header = Encoding.ASCII.GetString(buffer, 0, read).ToLowerInvariant();
+                    }
+                    if (header.IndexOf(needle, StringComparison.Ordinal) < 0) continue;
+
+                    string setKey = baseName.Substring(8, 8);
+                    List<FileInfo> files;
+                    if (!groups.TryGetValue(setKey, out files))
+                    {
+                        files = new List<FileInfo>();
+                        groups.Add(setKey, files);
+                    }
+                    files.Add(new FileInfo(path));
+                }
+                catch (Exception ex)
+                {
+                    Log("shader cache cleanup: skip " + Path.GetFileName(path) + " (" + ex.GetType().Name + ")");
+                }
+            }
+            if (groups.Count == 0) return "";
+
+            var order = new List<KeyValuePair<string, DateTime>>();
+            foreach (KeyValuePair<string, List<FileInfo>> kv in groups)
+            {
+                DateTime newest = DateTime.MinValue;
+                foreach (FileInfo fi in kv.Value)
+                {
+                    try { if (fi.LastWriteTimeUtc > newest) newest = fi.LastWriteTimeUtc; } catch { }
+                }
+                order.Add(new KeyValuePair<string, DateTime>(kv.Key, newest));
+            }
+            order.Sort(delegate(KeyValuePair<string, DateTime> a, KeyValuePair<string, DateTime> b)
+            {
+                return b.Value.CompareTo(a.Value);
+            });
+
+            int keep = Math.Min(keepSets, order.Count);
+            int removedSets = 0;
+            int removedFiles = 0;
+            int failedFiles = 0;
+            long freedBytes = 0;
+            for (int s = keep; s < order.Count; s++)
+            {
+                bool removedAny = false;
+                foreach (FileInfo fi in groups[order[s].Key])
+                {
+                    try
+                    {
+                        long len = fi.Length;
+                        if (!dryRun) fi.Delete();
+                        freedBytes += len;
+                        removedFiles++;
+                        removedAny = true;
+                    }
+                    catch (Exception ex)
+                    {
+                        failedFiles++;
+                        Log("shader cache cleanup: could not delete " + fi.Name + " (" + ex.GetType().Name + ")");
+                    }
+                }
+                if (removedAny) removedSets++;
+            }
+            if (removedFiles == 0 && failedFiles == 0) return "";
+            string summary = "game=" + procName + " sets=" + order.Count + " keep=" + keep +
+                " removed_sets=" + removedSets + " removed_files=" + removedFiles +
+                " freed_mb=" + (freedBytes / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture);
+            if (failedFiles > 0) summary += " failed=" + failedFiles;
+            if (dryRun) summary = "dry_run=1 " + summary;
+            return summary;
         }
 
         static string JsonEscape(string s)

@@ -36,7 +36,21 @@ Users running with ray tracing can turn it off in the game settings before exiti
 - **Dynamic AES key/iv extraction** from the installed launcher binary; no fixed constants required (the built-in values are only a fallback)
 - **Fixed paths can be overridden** via shortcut arguments: game path, launcher directory, InstallDir, game process name
 - **Exit watchdog**: handles the game's "window closes but process stays" ghost-process bug (see "Why this exists")
+- **Automatic shader-cache cleanup**: before launch and after the game exits, removes older `.nvph` cache sets owned by this game from `%LOCALAPPDATA%\NVIDIA\DXCache`, keeping the 2 most recently written sets (see "Automatic shader-cache cleanup")
 - Single file, .NET Framework 4.8 (built into Windows 10/11), no extra runtime needed
+
+## Automatic shader-cache cleanup
+
+A user reported that "every shader compile causes duplicated shader-cache storage". Investigation results:
+
+- `D3DSCache` is Windows' D3D shader cache, with one store per executable. On this machine, Silver Palace has one active file (about 2.3 GB) and no duplicate; it is not touched by cleanup.
+- `.nvph` files in `NVIDIA\DXCache` carry the owning executable name in their header. Before cleanup, this game had 5 cache sets on this machine (9 files, about 1.79 GB), created on Dec 11 and Dec 14. Last writes: `77f0aa1f` on Dec 25, `77f0aa20` on Dec 15; `77f0aa21`–`77f0aa23` have not been written since Dec 14. Old sets do accumulate, but not one fresh duplicate per compile.
+- `Saved\PersistentDownloadDir\Paks` (about 42 GB) is versioned game content/shader patches, not duplicate cache; the files do not have identical content and are left alone.
+- There is a single `Saved\SilverPalace_PCD3D_SM6.upipelinecache` (about 256 KB).
+
+What the launcher does: before each launch and after the game exits, scan `%LOCALAPPDATA%\NVIDIA\DXCache` and select only `.nvph` files whose header contains this game's executable name (from `--game-process`). Files sharing the last 8 hex characters of the filename belong to the same cache set. The 2 most recently written sets are kept and older sets are deleted. Cleanup is skipped while the game is running; delete failures are only logged and never block startup. It never deletes `D3DSCache`, game files, `PersistentDownloadDir`, or other applications' caches.
+
+On this machine, the first cleanup went from 5 sets / 9 files (about 1.79 GB) to 2 sets, removing 3 old sets (3 files, about 768 MB). If the game later needs content from a removed set, it simply recompiles those shaders; game files are not affected.
 
 ## Requirements
 
@@ -131,6 +145,7 @@ On the current machine with CN `1.2.8.2416`:
 - dynamically read DeviceUDID and MAC match the official values;
 - AES key/iv is extracted from the current `SilverPalaceLauncherCN.exe` and the launch/IPC handshake succeeds;
 - after closing the game window, the watchdog cleans up the ghost process.
+- Shader-cache cleanup passed an isolated-directory test (5 test sets: kept 2 newest, removed 3 oldest; another program's cache was untouched); the first real cleanup removed 3 old sets (about 768 MB).
 
 ## Limitations and risks
 

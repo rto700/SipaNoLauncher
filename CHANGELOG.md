@@ -2,6 +2,26 @@
 
 本项目的版本变更记录。下载与完整发布说明见 [GitHub Releases](https://github.com/rto700/SipaNoLauncher/releases)。
 
+## v1.0.4 — 2026-12-25
+
+**新增**
+
+- 启动前与游戏退出后自动清理本游戏在 `%LOCALAPPDATA%\NVIDIA\DXCache` 的历史着色器缓存集：按 `.nvph` 文件头识别所属 exe，按文件名后 8 位分组，保留最近写入的 2 套、删除更旧套。
+- 仅在游戏未运行时清理；不会删除 `D3DSCache`、游戏文件、`PersistentDownloadDir` 或其它程序的缓存；删除失败只记日志，不影响启动。
+- 本机首次清理：5 套 / 9 个文件（约 1.79 GB）→ 保留 2 套，删除 3 套旧缓存集（约 768 MB）。
+
+**修复**
+
+- exe 文件版本号同步为 `1.0.4.0`（修正 v1.0.3 仍显示 `1.0.2.0` 的问题）。
+
+**文档**
+
+- README 增加“着色器缓存自动清理”核查结果、清理策略和限制说明。
+
+**发布**
+
+- [v1.0.4](https://github.com/rto700/SipaNoLauncher/releases/tag/v1.0.4)
+
 ## v1.0.3 — 2026-12-24
 
 **修复**
